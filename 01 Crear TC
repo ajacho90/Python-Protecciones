@@ -1,0 +1,61 @@
+# ============================================================
+# Script PowerFactory Python
+# Crea Transformadores de Corriente (CT) en cubículos de líneas
+# Autor: Andrés Jacho Alvarado
+# Correo electrónico: ajacho@opgrids.com
+# ============================================================
+import powerfactory as pf
+
+app = pf.GetApplication()
+app.ClearOutputWindow()
+app.PrintPlain("=== Creando Transformadores de Corriente (TC) en Líneas ===")
+
+# Obtener el caso de estudio activo
+grid = app.GetActiveStudyCase()
+if not grid:
+    raise Exception("No hay caso de estudio activo")
+
+# Obtener todas las líneas del modelo
+lines = app.GetCalcRelevantObjects("*.ElmLne")
+if not lines:
+    app.PrintWarn("No se encontraron líneas en el modelo.")
+else:
+    app.PrintPlain(f"Se encontraron {len(lines)} líneas para procesar.")
+
+for line in lines:
+    app.PrintPlain(f"\nProcesando línea: {line.loc_name}")
+
+    # Ejecutar flujo de potencia para cada línea
+    ldf = app.GetFromStudyCase('ComLdf')
+    ldf.Execute()
+
+    # Obtener cubículos de los extremos
+    cub_from = line.bus1
+    cub_to = line.bus2
+
+    # Leer potencias activas en cada extremo
+    P_from = line.GetAttribute("m:P:bus1") or 0.0
+    P_to   = line.GetAttribute("m:P:bus2") or 0.0
+    app.PrintPlain(f"  Flujo P_from = {P_from:.2f} MW, P_to = {P_to:.2f} MW")
+
+    # Verificar en qué extremo SALE la potencia activa (positiva)
+    if P_from > 0:
+        tc_name = f"TC_{line.loc_name}_FROM"
+        existing = cub_from.GetContents(f"{tc_name}.StaCt")
+        if not existing:
+            cub_from.CreateObject("StaCt", tc_name)
+            app.PrintPlain(f"✔ TC creado en cubículo FROM (salida de potencia).")
+        else:
+            app.PrintPlain(f"⚠ {line.loc_name}: TC_FROM ya existente.")
+
+    elif P_to > 0:
+        tc_name = f"TC_{line.loc_name}_TO"
+        existing = cub_to.GetContents(f"{tc_name}.StaCt")
+        if not existing:
+            cub_to.CreateObject("StaCt", tc_name)
+            app.PrintPlain(f"✔ TC creado en cubículo TO (salida de potencia).")
+        else:
+            app.PrintPlain(f"⚠ {line.loc_name}: TC_TO ya existente.")
+
+    else:
+        app.PrintPlain(f"⚠ {line.loc_name}: sin flujo positivo, no se crea TC.")
